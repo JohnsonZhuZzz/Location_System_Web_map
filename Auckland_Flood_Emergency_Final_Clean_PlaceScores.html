@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Auckland Flood Emergency Planning System</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@latest/ol.css" />
+<style>
+/* =====================================================
+   整合版 Web：以 Person A 的页面框架为底板
+   A = 地图图层与 GeoServer 接口
+   B = 搜索、弹窗、右侧信息联动
+   C = 避难中心评分、设施点与推荐面板
+   ===================================================== */
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Arial,sans-serif;}
+body{background:#eef4f8;overflow:hidden;color:#1f2937;}
+.topbar{height:64px;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 24px;box-shadow:0 2px 10px rgba(0,0,0,.08);z-index:10;position:relative;}
+.logo-area{display:flex;flex-direction:column;}
+.logo-area h1{font-size:21px;color:#17496a;font-weight:700;}
+.logo-area span{font-size:12px;color:#6b7280;margin-top:2px;}
+.top-actions{display:flex;align-items:center;gap:12px;}
+.search-input{width:290px;padding:10px 14px;border-radius:10px;border:1px solid #d7e1ea;background:#f7fafc;outline:none;}
+.search-button{padding:10px 16px;border:0;border-radius:10px;background:#17496a;color:white;font-weight:600;cursor:pointer;}
+.search-button:hover{background:#0f344d;}
+.status-badge{padding:9px 16px;background:#f97316;color:white;border-radius:999px;font-size:13px;font-weight:600;}
+.app{display:grid;grid-template-columns:290px 1fr 350px;height:calc(100vh - 64px);}
+.left-panel{background:#d8f0ff;padding:22px;overflow-y:auto;border-right:1px solid #b8dff3;}
+.panel-title{font-size:19px;color:#16425f;margin-bottom:18px;font-weight:700;}
+.workflow-box,.layer-group,.tool-box{background:white;border-radius:16px;padding:16px;margin-bottom:18px;box-shadow:0 2px 8px rgba(0,0,0,.05);}
+.workflow-box h3,.layer-group h3,.tool-box h3{font-size:15px;color:#17496a;margin-bottom:12px;}
+.workflow-step{display:flex;align-items:center;gap:10px;margin-bottom:10px;font-size:13px;}
+.flood-notice{display:grid;gap:10px;}
+.notice-item{display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:12px;background:#f8fbfd;border:1px solid #e2edf4;}
+.notice-icon{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#dbeafe;color:#17496a;font-weight:700;flex-shrink:0;}
+.notice-text strong{display:block;color:#17496a;font-size:13px;margin-bottom:3px;}
+.notice-text span{display:block;color:#4b5563;font-size:12px;line-height:1.35;}
+.step-number{width:24px;height:24px;border-radius:50%;background:#2563eb;color:white;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0;}
+.layer-item{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eef2f7;font-size:13px;}
+.layer-item:last-child{border-bottom:0;}
+.layer-item label{display:flex;align-items:center;gap:8px;cursor:pointer;}
+.layer-tag{font-size:11px;padding:3px 7px;border-radius:999px;background:#e5f0ff;color:#1d4ed8;}
+.layer-dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex-shrink:0;}
+.dot-flood{background:#3b82f6}.dot-population{background:#f97316}.dot-shelter{background:#16a34a}.dot-hospital{background:#9333ea}.dot-road{background:#6b7280}.dot-river{background:#06b6d4}.dot-elevation{background:#16a34a}.dot-police{background:#2563eb}.dot-fire{background:#ef4444}.dot-place{background:#111827}
+.tool-button{width:100%;padding:10px;margin-bottom:9px;border:0;border-radius:10px;background:#17496a;color:white;cursor:pointer;font-weight:600;font-size:13px;}
+.tool-button.secondary{background:#e8f2f8;color:#17496a;}
+.map-area{display:flex;flex-direction:column;padding:18px;overflow:hidden;}
+.kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px;}
+.kpi-card{background:white;border-radius:16px;padding:16px;box-shadow:0 2px 8px rgba(0,0,0,.06);border-left:6px solid #2563eb;}
+.kpi-card.red{border-left-color:#ef4444}.kpi-card.orange{border-left-color:#f97316}.kpi-card.green{border-left-color:#22c55e}
+.kpi-card h2{font-size:26px;margin-bottom:4px;}.kpi-card p{font-size:12px;color:#6b7280;}
+.map-wrapper{flex:1;position:relative;border-radius:20px;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.10);background:white;}
+#map{width:100%;height:100%;}
+.map-floating-title{position:absolute;top:16px;left:16px;background:rgba(255,255,255,.95);padding:12px 16px;border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,.08);z-index:3;}
+.map-floating-title h2{font-size:16px;color:#17496a;}.map-floating-title p{font-size:12px;color:#6b7280;margin-top:3px;}
+.legend-box{position:absolute;bottom:16px;left:16px;background:white;padding:14px;border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,.10);z-index:3;width:238px;max-height:72%;overflow:auto;}
+.legend-box h3{font-size:14px;margin-bottom:10px;color:#17496a;}.legend-row{display:flex;align-items:center;gap:9px;font-size:12px;margin-bottom:7px;}.legend-color{width:16px;height:16px;border-radius:4px;flex-shrink:0;}.legend-divider{border:0;border-top:1px solid #e5e7eb;margin:8px 0;}
+.right-panel{background:white;padding:22px;overflow-y:auto;border-left:1px solid #e5e7eb;}
+.decision-card{background:#f8fbfd;border-radius:18px;padding:18px;margin-bottom:18px;border:1px solid #e2edf4;}
+.decision-card h2{font-size:18px;color:#17496a;margin-bottom:12px;}.selected-location{padding:12px;background:white;border-radius:12px;margin-bottom:12px;}.selected-location h3{font-size:14px;color:#2563eb;margin-bottom:4px;}.selected-location p{font-size:13px;color:#4b5563;}
+.score-circle{width:110px;height:110px;border-radius:50%;background:conic-gradient(#16a34a 0deg 295deg,#e5e7eb 295deg 360deg);display:flex;align-items:center;justify-content:center;margin:14px auto;}
+.score-inner{width:78px;height:78px;background:white;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;}.score-inner strong{font-size:24px;color:#16a34a;}.score-inner span{font-size:11px;color:#6b7280;}
+#score-label-badge{text-align:center;font-size:13px;font-weight:600;padding:6px 14px;border-radius:999px;margin:0 auto 12px;display:block;}
+.info-list{display:grid;gap:10px;}.info-row{display:flex;justify-content:space-between;gap:10px;padding:10px;background:white;border-radius:10px;font-size:13px;}.info-row span:first-child{color:#6b7280;}.info-row span:last-child{font-weight:600;text-align:right;}
+.recommendation{background:#ecfdf5;color:#166534;border:1px solid #bbf7d0;padding:13px;border-radius:12px;font-size:13px;line-height:1.6;}.warning{background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;padding:13px;border-radius:12px;font-size:13px;line-height:1.6;}
+/* Person B：地图弹窗样式 */
+.ol-popup{position:absolute;background:white;padding:14px 16px;border-radius:14px;box-shadow:0 4px 16px rgba(0,0,0,.18);transform:translate(-50%,-115%);min-width:205px;z-index:100;border:1px solid #e5e7eb;display:none;}
+.ol-popup h4{font-size:14px;font-weight:700;color:#17496a;margin-bottom:5px;}.ol-popup p{font-size:12px;color:#4b5563;margin:3px 0;}.popup-score{font-size:18px;font-weight:700;margin-top:6px;}
+
+/* Person C：评分动画、因素颜色与多选筛选状态 */
+.score-circle.score-animate{animation:scorePulse .75s ease-in-out;}
+@keyframes scorePulse{0%{transform:scale(.92);box-shadow:0 0 0 rgba(22,163,74,0);}55%{transform:scale(1.08);box-shadow:0 0 0 8px rgba(22,163,74,.12);}100%{transform:scale(1);box-shadow:0 0 0 rgba(22,163,74,0);}}
+.factor-good{color:#16a34a!important;font-weight:700;}
+.factor-bad{color:#dc2626!important;font-weight:700;}
+.factor-mid{color:#f59e0b!important;font-weight:700;}
+.breakdown-row span:last-child{font-weight:700;}
+.facility-filter-note{font-size:11px;color:#6b7280;line-height:1.4;margin-top:8px;}
+
+@media(max-width:1200px){.app{grid-template-columns:260px 1fr}.right-panel{display:none}.search-input{width:220px}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="logo-area"><h1>Auckland Flood Emergency Planning System</h1><span>GIS-based evacuation centre decision support · North Shore</span></div>
+  <div class="top-actions">
+    <input id="search-input" class="search-input" type="text" placeholder="Search suburb, place, or shelter..." />
+    <button id="search-button" class="search-button">Search</button>
+    <div class="status-badge" id="status-badge">Flood Emergency Mode</div>
+  </div>
+</header>
+<div class="app">
+  <aside class="left-panel">
+    <div class="panel-title">Flood Safety Guide</div>
+    <div class="workflow-box">
+      <h3>Flood Emergency Notes</h3>
+      <div class="flood-notice">
+        <div class="notice-item"><div class="notice-icon">1</div><div class="notice-text"><strong>Avoid flood zones</strong><span>Do not select evacuation centres inside or close to mapped flood plains.</span></div></div>
+        <div class="notice-item"><div class="notice-icon">2</div><div class="notice-text"><strong>Prioritise high ground</strong><span>Use safe high ground areas to identify locations with lower flood exposure.</span></div></div>
+        <div class="notice-item"><div class="notice-icon">3</div><div class="notice-text"><strong>Check access routes</strong><span>Choose centres with clear road access and nearby emergency support.</span></div></div>
+      </div>
+    </div>
+
+    <!-- Layer controls reorganised for final demonstration -->
+    <div class="layer-group">
+      <h3>Risk & Evacuation Layers</h3>
+      <div class="layer-item"><label><span class="layer-dot dot-flood"></span><input type="checkbox" id="chk-flood" checked />Flood Risk Zones</label><span class="layer-tag">Hazard</span></div>
+      <div class="layer-item"><label><span class="layer-dot dot-population"></span><input type="checkbox" id="chk-population" />Population at Risk</label><span class="layer-tag">Demand</span></div>
+      <div class="layer-item"><label><span class="layer-dot dot-shelter"></span><input type="checkbox" id="chk-shelter" />Evacuation Centres</label><span class="layer-tag">Shelter</span></div>
+    </div>
+
+    <div class="layer-group">
+      <h3>Access & Safe Terrain</h3>
+      <div class="layer-item"><label><span class="layer-dot dot-road"></span><input type="checkbox" id="chk-road" />Roads</label><span class="layer-tag">Access</span></div>
+      <div class="layer-item"><label><span class="layer-dot dot-river"></span><input type="checkbox" id="chk-river" />River Buffer</label><span class="layer-tag">Risk</span></div>
+      <div class="layer-item"><label><span class="layer-dot dot-elevation"></span><input type="checkbox" id="chk-elevation" />Safe High Ground Areas</label><span class="layer-tag">Safe Area</span></div>
+    </div>
+
+    <div class="layer-group">
+      <h3>Emergency Support & Places</h3>
+      <div class="layer-item"><label><span class="layer-dot dot-police"></span><input type="checkbox" id="chk-police" />Police Stations</label><span class="layer-tag">Safety</span></div>
+      <div class="layer-item"><label><span class="layer-dot dot-fire"></span><input type="checkbox" id="chk-fire" />Fire Stations</label><span class="layer-tag">Response</span></div>
+      <div class="layer-item"><label><span class="layer-dot dot-hospital"></span><input type="checkbox" id="chk-hospital" />Hospitals</label><span class="layer-tag">Medical</span></div>
+      <div class="layer-item"><label><span class="layer-dot dot-place"></span><input type="checkbox" id="chk-place" />Place Names</label><span class="layer-tag">Search</span></div>
+    </div>
+
+    <div class="tool-box">
+      <h3>Planning Tools</h3>
+      <button class="tool-button" id="btn-best">Find Best Evacuation Centre</button>
+      <button class="tool-button secondary" id="btn-highrisk-shelters">Show High Score Shelters</button>
+      <button class="tool-button secondary" id="btn-measure">Measure Distance</button>
+      <button class="tool-button secondary" id="btn-reset">Reset Map View</button>
+      <button class="tool-button secondary" id="btn-legend">Hide Legend</button>
+    </div>
+  </aside>
+
+  <main class="map-area">
+    <section class="kpi-row">
+      <div class="kpi-card red"><h2 id="kpi-risk">—</h2><p>High Risk Shelters</p></div>
+      <div class="kpi-card orange"><h2 id="kpi-pop">12K</h2><p>Population at Risk</p></div>
+      <div class="kpi-card green"><h2 id="kpi-safe">—</h2><p>Suitable Shelters</p></div>
+      <div class="kpi-card"><h2 id="kpi-score">—</h2><p>Best Suitability Score</p></div>
+    </section>
+    <section class="map-wrapper">
+      <div id="map"></div>
+      <!-- Person B：统一弹窗，所有点击/搜索都用这个 -->
+      <div id="popup" class="ol-popup">
+        <h4 id="popup-name">Selected Location</h4>
+        <p id="popup-type">Type</p>
+        <p id="popup-extra">Information</p>
+        <div class="popup-score" id="popup-score"></div>
+      </div>
+      <div class="map-floating-title"><h2>Flood Evacuation Decision Map</h2><p>North Shore, Auckland — flood · population · shelters · roads · safe high ground</p></div>
+      <div class="legend-box" id="legend-box">
+        <h3>Map Legend</h3>
+        <div class="legend-row"><span class="legend-color" style="background:rgba(59,130,246,.45);border:1.5px solid #1d4ed8"></span>Flood Risk Zone</div>
+        <div class="legend-row"><span class="legend-color" style="background:rgba(249,115,22,.40);border:1px solid #ea580c"></span>Population at Risk</div>
+        <hr class="legend-divider" />
+        <div class="legend-row"><span class="legend-color" style="background:#16a34a;border-radius:50%"></span>Highly Suitable Shelter</div>
+        <div class="legend-row"><span class="legend-color" style="background:#f59e0b;border-radius:50%"></span>Moderately Suitable</div>
+        <div class="legend-row"><span class="legend-color" style="background:#ef4444;border-radius:50%"></span>Unsuitable Shelter</div>
+        <hr class="legend-divider" />
+        <div class="legend-row"><span class="legend-color" style="background:#6b7280"></span>Roads</div>
+        <div class="legend-row"><span class="legend-color" style="background:#9333ea;border-radius:2px"></span>Hospitals</div>
+        <div class="legend-row"><span class="legend-color" style="background:#2563eb;border-radius:2px"></span>Police Stations</div>
+        <div class="legend-row"><span class="legend-color" style="background:#ef4444;border-radius:2px"></span>Fire Stations</div>
+        <div class="legend-row"><span class="legend-color" style="background:rgba(6,182,212,.4);border:1px dashed #0891b2"></span>River Buffer</div>
+        <hr class="legend-divider" />
+        <div style="font-size:11px;color:#17496a;font-weight:600;margin-bottom:6px;">Safe High Ground Areas</div>
+        <div class="legend-row"><span class="legend-color" style="background:rgba(217,242,217,.35);border:1px solid #ccc"></span>152-199 m</div>
+        <div class="legend-row"><span class="legend-color" style="background:rgba(155,231,155,.45)"></span>199-246 m</div>
+        <div class="legend-row"><span class="legend-color" style="background:rgba(74,222,128,.60)"></span>246-293 m</div>
+        <div class="legend-row"><span class="legend-color" style="background:rgba(22,101,52,.75)"></span>293+ m</div>
+      </div>
+    </section>
+  </main>
+
+  <aside class="right-panel">
+    <div class="decision-card">
+      <h2>Selected Location</h2>
+      <div class="selected-location"><h3 id="selected-location-name">Click a shelter or search a place</h3><p id="selected-location-type">No location selected</p></div>
+      <div class="score-circle" id="score-circle"><div class="score-inner"><strong id="score-value">—</strong><span>/ 100</span></div></div>
+      <div id="score-label-badge" style="color:#9ca3af;background:#f3f4f6;">Not selected</div>
+      <div class="recommendation" id="recommendation-text">Use the search box or click a map object to view decision information.</div>
+    </div>
+    <div class="decision-card">
+      <h2>Suitability Factors</h2>
+      <div class="info-list">
+        <div class="info-row"><span>Flood exposure</span><span id="risk-value">—</span></div>
+        <div class="info-row"><span>Road access</span><span id="road-value">—</span></div>
+        <div class="info-row"><span>Nearby population</span><span id="population-value">—</span></div>
+        <div class="info-row"><span>Nearest hospital</span><span id="hospital-value">—</span></div>
+        <div class="info-row"><span>Estimated capacity</span><span id="capacity-value">—</span></div>
+        <div class="info-row"><span>Safe high ground</span><span id="elevation-value">—</span></div>
+      </div>
+    </div>
+    <div class="decision-card"><h2>Risk Summary</h2><div class="warning" id="risk-summary-text">Click a shelter on the map to see its risk assessment and recommendation.</div></div>
+
+    <!-- Person C：Score Breakdown，点击 shelter 后显示该避难中心每项得分 -->
+    <div class="decision-card">
+      <h2>Score Breakdown</h2>
+      <div class="info-list" id="score-breakdown">
+        <div class="info-row breakdown-row"><span>Outside flood zone</span><span>—</span></div>
+        <div class="info-row breakdown-row"><span>Good road access</span><span>—</span></div>
+        <div class="info-row breakdown-row"><span>Hospital within 3km</span><span>—</span></div>
+        <div class="info-row breakdown-row"><span>Parking available</span><span>—</span></div>
+        <div class="info-row breakdown-row"><span>Accessible facilities</span><span>—</span></div>
+        <div class="info-row breakdown-row"><span>Capacity ≥ 100</span><span>—</span></div>
+        <div class="info-row breakdown-row"><span>Capacity ≥ 500</span><span>—</span></div>
+      </div>
+    </div>
+
+    <div class="decision-card"><h2>Active Layers</h2><div class="info-list" id="active-layer-list"></div></div>
+  </aside>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/ol@latest/dist/ol.js"></script>
+<script>
+// =====================================================
+// Person A：数据库 / GeoServer 接口预留
+// 之后如果图层发布到 GeoServer，只需要填写 WFS URL，
+// 再调用 connectToGeoServer(layer, url)，就能从 PostGIS/GeoServer 读取真实数据。
+// =====================================================
+const DB_CONFIG = {
+  geoserver_base: 'http://localhost:8080/geoserver/wfs',
+  workspace: 'group_project',
+  GEOSERVER_URL_FLOOD: '',
+  GEOSERVER_URL_POPULATION: '',
+  GEOSERVER_URL_SHELTER: '',
+  GEOSERVER_URL_HOSPITAL: '',
+  GEOSERVER_URL_ROAD: '',
+  GEOSERVER_URL_RIVER: '',
+  GEOSERVER_URL_ELEVATION: '',
+  GEOSERVER_URL_POLICE: '',
+  GEOSERVER_URL_FIRE: '',
+  GEOSERVER_URL_PLACE_NAMES: ''
+};
+function connectToGeoServer(layer, url){
+  if(!url) return;
+  layer.setSource(new ol.source.Vector({format:new ol.format.GeoJSON(),url:url}));
+}
+
+// =====================================================
+// Person C：设施和避难中心数据；后期可替换为 GeoServer WFS
+// =====================================================
+// SHELTERS：初始为空，页面加载时从 GeoServer WFS 动态拉取数据库真实数据
+let SHELTERS = [];
+
+async function loadSheltersFromWFS(){
+  const url=`http://localhost:8080/geoserver/sf/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=sf:shelters&outputFormat=application/json&srsName=EPSG:4326`;
+  try{
+    const resp=await fetch(url);
+    if(!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const geojson=await resp.json();
+    if(!geojson.features||!geojson.features.length) throw new Error('No features');
+    SHELTERS=geojson.features.map(f=>{
+      const p=f.properties;
+      let lon,lat;
+      if(f.geometry.type==='Point'){lon=f.geometry.coordinates[0];lat=f.geometry.coordinates[1];}
+      else if(f.geometry.type==='MultiPoint'){lon=f.geometry.coordinates[0][0];lat=f.geometry.coordinates[0][1];}
+      else{lon=p.lon||174.75;lat=p.lat||-36.78;}
+      return {
+        id:p.id,name:p.name,type:p.type,address:p.address,suburb:p.suburb,
+        lat,lon,capacity:p.capacity,accessibility:p.accessibility,parking:p.parking,
+        flood_exposure:p.flood_exposure,road_access:p.road_access,
+        nearby_population:p.nearby_population,nearest_hospital:p.nearest_hospital,
+        hospital_distance:p.hospital_distance,score:p.score,score_label:p.score_label,
+        flood_score:p.flood_score,road_score:p.road_score,hospital_score:p.hospital_score,
+        parking_score:p.parking_score,accessibility_score:p.accessibility_score,capacity_score:p.capacity_score,
+        inFloodZone:p.flood_exposure==='High',roadAccess:p.road_access,
+        hospitalDist:p.hospital_distance,nearestHospital:p.nearest_hospital,featureType:'shelter'
+      };
+    });
+    console.log(`✅ Loaded ${SHELTERS.length} shelters from GeoServer`);
+    updateKpis();
+  }catch(e){
+    console.warn('⚠️ WFS failed, using fallback data:',e);
+    SHELTERS=SHELTERS_FALLBACK;
+    updateKpis();
+  }
+}
+
+const SHELTERS_FALLBACK=[{"id":1,"name":"Bayview Community Centre","type":"community_centre","address":"2 Camelford Road","suburb":"Bayview","lat":-36.737,"lon":174.7271,"capacity":150,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":4.2,"nearestHospital":"North Shore Hospital","score":90,"flood_exposure":"Low","road_access":"Good","nearby_population":"Medium","flood_score":30,"road_score":20,"hospital_score":10,"parking_score":10,"accessibility_score":10,"capacity_score":10,"score_label":"Highly Suitable"},{"id":2,"name":"Beach Haven Community House","type":"community_centre","address":"56 Tramway Road","suburb":"Beach Haven","lat":-36.7703,"lon":174.69,"capacity":25,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":3.8,"nearestHospital":"North Shore Hospital","score":85,"flood_exposure":"Medium","road_access":"Good","nearby_population":"Medium","flood_score":20,"road_score":20,"hospital_score":15,"parking_score":10,"accessibility_score":10,"capacity_score":10,"score_label":"Highly Suitable"},{"id":3,"name":"Birkdale Community House","type":"community_centre","address":"53 Birkdale Road","suburb":"Birkdale","lat":-36.775,"lon":174.71,"capacity":10,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":4.5,"nearestHospital":"North Shore Hospital","score":85,"flood_exposure":"Low","road_access":"Good","nearby_population":"Medium","flood_score":30,"road_score":20,"hospital_score":10,"parking_score":10,"accessibility_score":10,"capacity_score":5,"score_label":"Highly Suitable"},{"id":4,"name":"Glenfield Community Centre","type":"community_centre","address":"90 Bentley Avenue","suburb":"Glenfield","lat":-36.78,"lon":174.734,"capacity":240,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":2.1,"nearestHospital":"North Shore Hospital","score":100,"flood_exposure":"Low","road_access":"Good","nearby_population":"High","flood_score":30,"road_score":20,"hospital_score":15,"parking_score":10,"accessibility_score":10,"capacity_score":15,"score_label":"Highly Suitable"},{"id":5,"name":"Highbury House","type":"community_centre","address":"110 Hinemoa Street","suburb":"Birkenhead","lat":-36.807,"lon":174.723,"capacity":15,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":1.8,"nearestHospital":"North Shore Hospital","score":80,"flood_exposure":"Medium","road_access":"Good","nearby_population":"High","flood_score":20,"road_score":20,"hospital_score":15,"parking_score":10,"accessibility_score":10,"capacity_score":5,"score_label":"Suitable"},{"id":6,"name":"Northcote Community House","type":"community_centre","address":"119 Queen Street","suburb":"Northcote","lat":-36.801,"lon":174.744,"capacity":150,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":1.2,"nearestHospital":"North Shore Hospital","score":95,"flood_exposure":"Low","road_access":"Good","nearby_population":"High","flood_score":30,"road_score":20,"hospital_score":15,"parking_score":10,"accessibility_score":10,"capacity_score":10,"score_label":"Highly Suitable"},{"id":7,"name":"Sunnynook Community Centre","type":"community_centre","address":"Corner Sunnynook Rd & Sycamore Drive","suburb":"Sunnynook","lat":-36.7549,"lon":174.7483,"capacity":120,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":3.5,"nearestHospital":"North Shore Hospital","score":95,"flood_exposure":"Low","road_access":"Good","nearby_population":"Medium","flood_score":30,"road_score":20,"hospital_score":15,"parking_score":10,"accessibility_score":10,"capacity_score":10,"score_label":"Highly Suitable"},{"id":8,"name":"Mayfield Centre","type":"community_centre","address":"5 Mayfield Road","suburb":"Glenfield","lat":-36.7761,"lon":174.7299,"capacity":200,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":2.8,"nearestHospital":"North Shore Hospital","score":100,"flood_exposure":"Low","road_access":"Good","nearby_population":"High","flood_score":30,"road_score":20,"hospital_score":15,"parking_score":10,"accessibility_score":10,"capacity_score":15,"score_label":"Highly Suitable"},{"id":9,"name":"Takapuna Library","type":"library","address":"9 The Strand","suburb":"Takapuna","lat":-36.7889,"lon":174.7757,"capacity":200,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":1.3,"nearestHospital":"North Shore Hospital","score":95,"flood_exposure":"Low","road_access":"Good","nearby_population":"High","flood_score":30,"road_score":20,"hospital_score":15,"parking_score":10,"accessibility_score":10,"capacity_score":10,"score_label":"Highly Suitable"},{"id":10,"name":"Birkenhead Library and Civic Centre","type":"library","address":"Nell Fisher Reserve, Hinemoa Street","suburb":"Birkenhead","lat":-36.8075,"lon":174.7213,"capacity":200,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":2.2,"nearestHospital":"North Shore Hospital","score":85,"flood_exposure":"Medium","road_access":"Good","nearby_population":"High","flood_score":20,"road_score":20,"hospital_score":15,"parking_score":10,"accessibility_score":10,"capacity_score":10,"score_label":"Highly Suitable"},{"id":11,"name":"Glenfield Library","type":"library","address":"90 Bentley Avenue","suburb":"Glenfield","lat":-36.78,"lon":174.734,"capacity":150,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":2.5,"nearestHospital":"North Shore Hospital","score":95,"flood_exposure":"Low","road_access":"Good","nearby_population":"High","flood_score":30,"road_score":20,"hospital_score":15,"parking_score":10,"accessibility_score":10,"capacity_score":10,"score_label":"Highly Suitable"},{"id":12,"name":"Northcote Library","type":"library","address":"2 Ernie Mays Street","suburb":"Northcote","lat":-36.8002,"lon":174.7448,"capacity":150,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":1.5,"nearestHospital":"North Shore Hospital","score":95,"flood_exposure":"Low","road_access":"Good","nearby_population":"High","flood_score":30,"road_score":20,"hospital_score":15,"parking_score":10,"accessibility_score":10,"capacity_score":10,"score_label":"Highly Suitable"},{"id":13,"name":"Albany Village Library","type":"library","address":"30 Kell Drive","suburb":"Albany","lat":-36.7286,"lon":174.7037,"capacity":150,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Limited","hospitalDist":5.2,"nearestHospital":"North Shore Hospital","score":80,"flood_exposure":"Low","road_access":"Limited","nearby_population":"Medium","flood_score":30,"road_score":10,"hospital_score":10,"parking_score":10,"accessibility_score":10,"capacity_score":10,"score_label":"Suitable"},{"id":14,"name":"Browns Bay Library","type":"library","address":"23 Glen Road","suburb":"Browns Bay","lat":-36.7064,"lon":174.754,"capacity":150,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":6.1,"nearestHospital":"North Shore Hospital","score":90,"flood_exposure":"Low","road_access":"Good","nearby_population":"Medium","flood_score":30,"road_score":20,"hospital_score":10,"parking_score":10,"accessibility_score":10,"capacity_score":10,"score_label":"Highly Suitable"},{"id":15,"name":"Devonport Library","type":"library","address":"3 Jubilee Avenue","suburb":"Devonport","lat":-36.83,"lon":174.7993,"capacity":100,"accessibility":"yes","parking":"no","inFloodZone":true,"roadAccess":"Limited","hospitalDist":4.8,"nearestHospital":"North Shore Hospital","score":50,"flood_exposure":"High","road_access":"Limited","nearby_population":"Medium","flood_score":10,"road_score":10,"hospital_score":10,"parking_score":10,"accessibility_score":5,"capacity_score":5,"score_label":"Moderate"},{"id":16,"name":"Northcote War Memorial Hall","type":"community_hall","address":"4 Ernie Mays Street","suburb":"Northcote","lat":-36.7998,"lon":174.745,"capacity":80,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":1.4,"nearestHospital":"North Shore Hospital","score":90,"flood_exposure":"Low","road_access":"Good","nearby_population":"High","flood_score":30,"road_score":20,"hospital_score":15,"parking_score":10,"accessibility_score":10,"capacity_score":5,"score_label":"Highly Suitable"},{"id":17,"name":"Bruce Mason Centre","type":"community_hall","address":"Cnr Hurstmere Rd & The Promenade","suburb":"Takapuna","lat":-36.7892,"lon":174.779,"capacity":1000,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":1.3,"nearestHospital":"North Shore Hospital","score":100,"flood_exposure":"Low","road_access":"Good","nearby_population":"High","flood_score":30,"road_score":20,"hospital_score":15,"parking_score":10,"accessibility_score":10,"capacity_score":15,"score_label":"Highly Suitable"},{"id":18,"name":"Massey University Albany Campus","type":"education","address":"State Highway 17","suburb":"Albany","lat":-36.7313,"lon":174.704,"capacity":2000,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":5.8,"nearestHospital":"North Shore Hospital","score":95,"flood_exposure":"Low","road_access":"Good","nearby_population":"Medium","flood_score":30,"road_score":20,"hospital_score":10,"parking_score":10,"accessibility_score":10,"capacity_score":15,"score_label":"Highly Suitable"},{"id":19,"name":"AUT North Shore Campus","type":"education","address":"90 Akoranga Drive","suburb":"Northcote","lat":-36.7891,"lon":174.7516,"capacity":800,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":1.6,"nearestHospital":"North Shore Hospital","score":95,"flood_exposure":"Low","road_access":"Good","nearby_population":"High","flood_score":30,"road_score":20,"hospital_score":15,"parking_score":10,"accessibility_score":10,"capacity_score":10,"score_label":"Highly Suitable"},{"id":20,"name":"East Coast Bays RSA","type":"community_hall","address":"13 Bute Road","suburb":"Browns Bay","lat":-36.7063,"lon":174.7544,"capacity":200,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":6.3,"nearestHospital":"North Shore Hospital","score":95,"flood_exposure":"Low","road_access":"Good","nearby_population":"Medium","flood_score":30,"road_score":20,"hospital_score":10,"parking_score":10,"accessibility_score":10,"capacity_score":15,"score_label":"Highly Suitable"},{"id":21,"name":"Birkenhead RSA","type":"community_hall","address":"Recreational Drive","suburb":"Birkenhead","lat":-36.8076,"lon":174.7179,"capacity":200,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":2.9,"nearestHospital":"North Shore Hospital","score":85,"flood_exposure":"Medium","road_access":"Good","nearby_population":"High","flood_score":20,"road_score":20,"hospital_score":15,"parking_score":10,"accessibility_score":10,"capacity_score":10,"score_label":"Highly Suitable"},{"id":22,"name":"Takapuna RSA","type":"community_hall","address":"Cnr Northcote Rd & Mary Poynon Crescent","suburb":"Takapuna","lat":-36.7912,"lon":174.7751,"capacity":200,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":1.8,"nearestHospital":"North Shore Hospital","score":95,"flood_exposure":"Low","road_access":"Good","nearby_population":"High","flood_score":30,"road_score":20,"hospital_score":15,"parking_score":10,"accessibility_score":10,"capacity_score":10,"score_label":"Highly Suitable"},{"id":23,"name":"Devonport Naval Base","type":"government","address":"Queens Parade","suburb":"Devonport","lat":-36.8278,"lon":174.794,"capacity":500,"accessibility":"no","parking":"yes","inFloodZone":true,"roadAccess":"Limited","hospitalDist":5.5,"nearestHospital":"North Shore Hospital","score":45,"flood_exposure":"High","road_access":"Limited","nearby_population":"Low","flood_score":10,"road_score":10,"hospital_score":10,"parking_score":10,"accessibility_score":5,"capacity_score":10,"score_label":"Moderate"},{"id":24,"name":"Glenfield Baptist Church Hall","type":"community_hall","address":"46 James Street","suburb":"Glenfield","lat":-36.7806,"lon":174.7363,"capacity":200,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":2.3,"nearestHospital":"North Shore Hospital","score":90,"flood_exposure":"Low","road_access":"Good","nearby_population":"High","flood_score":30,"road_score":20,"hospital_score":15,"parking_score":10,"accessibility_score":10,"capacity_score":5,"score_label":"Highly Suitable"},{"id":25,"name":"Harbour Bridge Centre","type":"community_centre","address":"28 Sulphur Beach Road","suburb":"Northcote Point","lat":-36.8126,"lon":174.7453,"capacity":150,"accessibility":"yes","parking":"yes","inFloodZone":false,"roadAccess":"Good","hospitalDist":2.1,"nearestHospital":"North Shore Hospital","score":85,"flood_exposure":"Medium","road_access":"Good","nearby_population":"High","flood_score":20,"road_score":20,"hospital_score":15,"parking_score":10,"accessibility_score":10,"capacity_score":10,"score_label":"Highly Suitable"}];
+const HOSPITALS = [
+  {name:"North Shore Hospital",lat:-36.7895,lon:174.7646,type:"Public Hospital"},
+  {name:"Southern Cross North Harbour Hospital",lat:-36.7618,lon:174.7079,type:"Private Hospital"}
+];
+const POLICE = [
+  {name:"Takapuna Police Station",lat:-36.7881,lon:174.7774},
+  {name:"Glenfield Police Station",lat:-36.7795,lon:174.7356},
+  {name:"Browns Bay Community Policing Centre",lat:-36.7062,lon:174.7527},
+  {name:"North Shore Police Station",lat:-36.7325,lon:174.7302}
+];
+const FIRE = [
+  {name:"Takapuna Fire Station",lat:-36.7797,lon:174.762},
+  {name:"Birkenhead Fire Station",lat:-36.8065,lon:174.7234},
+  {name:"Albany Fire Station",lat:-36.7257,lon:174.7059},
+  {name:"East Coast Bays Fire Station",lat:-36.6864,lon:174.7421},
+  {name:"Devonport Fire Station",lat:-36.8245,lon:174.7992},
+  {name:"Greenhithe Fire Station",lat:-36.7627,lon:174.6778}
+];
+const PLACE_NAMES = [
+  {name:'Albany',type:'Suburb / place name',lat:-36.7280,lon:174.7000,flood_exposure:'Medium',road_access:'Good',nearby_population:'Medium',nearest_hospital:'North Shore Hospital',hospital_distance:'5.8',capacity:'N/A',elevation:'80 m',score:78,score_label:'Good Assembly Area',place_recommendation:'Albany is a useful northern assembly area with good road connections and several larger public facilities nearby. It should be used together with shelter and road layers to confirm access during flood events.',place_summary:'Moderate flood exposure. Albany can support evacuation planning, but decision makers should avoid low-lying stream corridors and prioritise centres outside mapped flood plains.'},
+  {name:'Takapuna',type:'Suburb / place name',lat:-36.7860,lon:174.7750,flood_exposure:'Low',road_access:'Excellent',nearby_population:'High',nearest_hospital:'North Shore Hospital',hospital_distance:'1.3',capacity:'N/A',elevation:'35 m',score:86,score_label:'Strong Priority Area',place_recommendation:'Takapuna has strong access to emergency services and a high surrounding population, making it important for evacuation demand assessment. Nearby centres should be checked against flood and road layers before selection.',place_summary:'Low overall flood exposure in the selected search area, but high nearby population means evacuation demand may be significant.'},
+  {name:'Devonport',type:'Suburb / place name',lat:-36.8300,lon:174.7970,flood_exposure:'Medium',road_access:'Limited',nearby_population:'Medium',nearest_hospital:'North Shore Hospital',hospital_distance:'5.5',capacity:'N/A',elevation:'20 m',score:58,score_label:'Use with Caution',place_recommendation:'Devonport has more constrained road access and some low-lying coastal areas. It should be treated carefully in evacuation planning and supported by route checking.',place_summary:'Moderate exposure and limited road access. Use safe high ground and emergency support layers before prioritising centres in this area.'},
+  {name:'Glenfield',type:'Suburb / place name',lat:-36.7800,lon:174.7340,flood_exposure:'Low',road_access:'Good',nearby_population:'High',nearest_hospital:'North Shore Hospital',hospital_distance:'2.4',capacity:'N/A',elevation:'65 m',score:88,score_label:'Strong Priority Area',place_recommendation:'Glenfield is a strong candidate area for evacuation planning because it has good road access, nearby support services, and several potential community facilities.',place_summary:'Low flood exposure with high nearby population. This area is useful for comparing shelter capacity and emergency accessibility.'}
+];
+
+// =====================================================
+// Person A：地图底板、示例分析图层、样式函数
+// =====================================================
+const NORTH_SHORE_CENTER = ol.proj.fromLonLat([174.755,-36.800]);
+const baseLayer = new ol.layer.Tile({source:new ol.source.OSM(),zIndex:0});
+
+function featurePoint(lon,lat,props){return new ol.Feature({geometry:new ol.geom.Point(ol.proj.fromLonLat([lon,lat])),...props});}
+function polygonFeature(coords,props){return new ol.Feature({geometry:new ol.geom.Polygon([coords.map(c=>ol.proj.fromLonLat(c))]),...props});}
+function scoreColor(score){return score>=70?'#16a34a':score>=40?'#f59e0b':'#ef4444';}
+function scoreLabel(score){return score>=70?'Highly Suitable':score>=40?'Moderate':'Unsuitable';}
+function makeCircleStyle(color,radius=8,text=''){
+  return new ol.style.Style({
+    image:new ol.style.Circle({radius,fill:new ol.style.Fill({color}),stroke:new ol.style.Stroke({color:'#fff',width:2})}),
+    text:text?new ol.style.Text({text,offsetY:-16,font:'11px Segoe UI',fill:new ol.style.Fill({color:'#17496a'}),stroke:new ol.style.Stroke({color:'#fff',width:3})}):undefined
+  });
+}
+function makeSquareStyle(color,label=''){
+  return new ol.style.Style({
+    image:new ol.style.RegularShape({points:4,radius:9,fill:new ol.style.Fill({color}),stroke:new ol.style.Stroke({color:'#fff',width:2})}),
+    text:label?new ol.style.Text({text:label,font:'bold 11px Segoe UI',fill:new ol.style.Fill({color:'#fff'})}):undefined
+  });
+}
+
+// Person A：示例 Flood / Population / Roads / River / Elevation 图层，后续换成 GeoServer 真实数据
+// ===============================
+// Person B 修改：连接 GeoServer Flood WMS 图层
+// 数据来源：GeoServer sf:Flood_Plains
+// ===============================
+
+const floodLayer = new ol.layer.Tile({
+    title: 'Flood Risk Zones',
+    visible: true,
+
+    source: new ol.source.TileWMS({
+        url: 'http://localhost:8080/geoserver/sf/wms',
+
+        params: {
+            'LAYERS': 'sf:Flood_Plains',
+            'TILED': true,
+            'VERSION': '1.1.0',
+            'FORMAT': 'image/png',
+            'TRANSPARENT': true
+        },
+
+        serverType: 'geoserver'
+    }),
+
+    zIndex: 10,
+    properties: { name: 'Flood Risk Zones', id: 'flood' }
+});
+
+const populationLayer = new ol.layer.Tile({
+
+    title: 'Population at Risk',
+
+    visible: false,
+
+    source: new ol.source.TileWMS({
+
+        url:
+        'http://localhost:8080/geoserver/sf/wms',
+
+        params: {
+
+            'LAYERS':
+            'sf:project_population_at_risk',
+
+            'VERSION':
+            '1.1.0',
+
+            'FORMAT':
+            'image/png',
+
+            'TRANSPARENT':
+            true,
+
+            'TILED':
+            true
+
+        },
+
+        serverType:
+        'geoserver'
+
+    }),
+
+    zIndex: 3,
+
+    properties: {
+
+        name:
+        'Population at Risk',
+
+        id:
+        'population'
+
+    }
+
+});
+const roadLayer = new ol.layer.Tile({
+  title: 'Roads',
+  visible: false,
+
+  source: new ol.source.TileWMS({
+    url: 'http://localhost:8080/geoserver/sf/wms',
+    params: {
+      'LAYERS': 'sf:nz-addresses-roads',
+      'TILED': true,
+      'VERSION': '1.1.0',
+      'FORMAT': 'image/png',
+      'TRANSPARENT': true
+    },
+    serverType: 'geoserver'
+  }),
+
+  zIndex: 5,
+
+  properties: {
+    name: 'Roads',
+    id: 'road'
+  }
+});
+
+const riverLayer = new ol.layer.Tile({
+  title: 'River Buffer',
+  visible: false,
+
+  source: new ol.source.TileWMS({
+    url: 'http://localhost:8080/geoserver/sf/wms',
+    params: {
+      'LAYERS': 'sf:nz-river-centrelines-topo-150k',
+      'TILED': true,
+      'VERSION': '1.1.0',
+      'FORMAT': 'image/png',
+      'TRANSPARENT': true
+    },
+    serverType: 'geoserver'
+  }),
+
+  zIndex: 6,
+
+  properties: {
+    name: 'River Buffer',
+    id: 'river'
+  }
+});
+// 高程图层：真实 GeoServer sf:dgx 图层（浅绿→深绿7级渐变）
+const elevationLayer = new ol.layer.Tile({
+  source: new ol.source.TileWMS({
+    url: 'http://localhost:8080/geoserver/sf/wms',
+    params: {
+      'LAYERS': 'sf:dgx',
+      'TILED': true,
+      'VERSION': '1.1.0',
+      'FORMAT': 'image/png',
+      'TRANSPARENT': true
+    },
+    serverType: 'geoserver'
+  }),
+  zIndex: 1,
+  visible: false,
+  properties: { name: 'Safe High Ground Areas', id: 'elevation' }
+});
+
+// Person C：避难中心和应急设施图层
+// ===============================
+// Person B 修改：连接 GeoServer Shelters WFS 图层
+// 数据来源：GeoServer sf:shelters
+// 用 WFS 而不是 WMS，因为 shelter 需要点击读取属性
+// ===============================
+
+const shelterLayer = new ol.layer.Tile({
+  title: 'Evacuation Centres',
+  visible: false,
+
+  source: new ol.source.TileWMS({
+    url: 'http://localhost:8080/geoserver/sf/wms',
+    params: {
+      'LAYERS': 'sf:shelters',
+      'TILED': true,
+      'VERSION': '1.1.0',
+      'FORMAT': 'image/png',
+      'TRANSPARENT': true
+    },
+    serverType: 'geoserver'
+  }),
+
+  zIndex: 20,
+
+  properties: {
+    name: 'Evacuation Centres',
+    id: 'shelter'
+  }
+});
+
+// =====================================================
+// Person B：Shelter WFS 查询图层
+// WMS 负责显示红点，WFS 负责点击读取真实属性
+// =====================================================
+
+const shelterQueryLayer = new ol.layer.Vector({
+  source: new ol.source.Vector({
+    format: new ol.format.GeoJSON({
+      dataProjection: 'EPSG:4326',
+      featureProjection: 'EPSG:3857'
+    }),
+    url: 'http://localhost:8080/geoserver/sf/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=sf:shelters&outputFormat=application/json&srsName=EPSG:4326'
+  }),
+
+  style: new ol.style.Style({
+    image: new ol.style.Circle({
+      radius: 10,
+      fill: new ol.style.Fill({
+        color: 'rgba(255,0,0,0.01)'
+      }),
+      stroke: new ol.style.Stroke({
+        color: 'rgba(255,0,0,0.01)',
+        width: 1
+      })
+    })
+  }),
+
+  zIndex: 100,
+  visible: true,
+
+  properties: {
+    name: 'Shelter Query Layer',
+    id: 'shelter-query'
+  }
+});
+
+const hospitalLayer = new ol.layer.Tile({
+  title: 'Hospitals',
+  visible: false,
+
+  source: new ol.source.TileWMS({
+    url: 'http://localhost:8080/geoserver/sf/wms',
+    params: {
+      'LAYERS': 'sf:hospitals',
+      'TILED': true,
+      'VERSION': '1.1.0',
+      'FORMAT': 'image/png',
+      'TRANSPARENT': true
+    },
+    serverType: 'geoserver'
+  }),
+
+  zIndex: 21,
+
+  properties: {
+    name: 'Hospitals',
+    id: 'hospital'
+  }
+});
+const policeLayer = new ol.layer.Tile({
+  title: 'Police Stations',
+  visible: false,
+
+  source: new ol.source.TileWMS({
+    url: 'http://localhost:8080/geoserver/sf/wms',
+    params: {
+      'LAYERS': 'sf:police',
+      'TILED': true,
+      'VERSION': '1.1.0',
+      'FORMAT': 'image/png',
+      'TRANSPARENT': true
+    },
+    serverType: 'geoserver'
+  }),
+
+  zIndex: 22,
+
+  properties: {
+    name: 'Police Stations',
+    id: 'police'
+  }
+});
+const fireLayer = new ol.layer.Tile({
+  title: 'Fire Stations',
+  visible: false,
+
+  source: new ol.source.TileWMS({
+    url: 'http://localhost:8080/geoserver/sf/wms',
+    params: {
+      'LAYERS': 'sf:fire',
+      'TILED': true,
+      'VERSION': '1.1.0',
+      'FORMAT': 'image/png',
+      'TRANSPARENT': true
+    },
+    serverType: 'geoserver'
+  }),
+
+  zIndex: 23,
+
+  properties: {
+    name: 'Fire Stations',
+    id: 'fire'
+  }
+});
+
+const placeLayer = new ol.layer.Tile({
+  title: 'Place Names',
+  visible: false,
+
+  source: new ol.source.TileWMS({
+    url: 'http://localhost:8080/geoserver/sf/wms',
+    params: {
+      'LAYERS': 'sf:nz-place-names-nzgb',
+      'TILED': true,
+      'VERSION': '1.1.0',
+      'FORMAT': 'image/png',
+      'TRANSPARENT': true
+    },
+    serverType: 'geoserver'
+  }),
+
+  zIndex: 24,
+
+  properties: {
+    name: 'Place Names',
+    id: 'place'
+  }
+});
+// GeoServer 真实数据接入位置：填好 URL 后取消注释
+// connectToGeoServer(floodLayer, DB_CONFIG.GEOSERVER_URL_FLOOD);
+// connectToGeoServer(populationLayer, DB_CONFIG.GEOSERVER_URL_POPULATION);
+// connectToGeoServer(shelterLayer, DB_CONFIG.GEOSERVER_URL_SHELTER);
+// connectToGeoServer(hospitalLayer, DB_CONFIG.GEOSERVER_URL_HOSPITAL);
+// connectToGeoServer(roadLayer, DB_CONFIG.GEOSERVER_URL_ROAD);
+// connectToGeoServer(riverLayer, DB_CONFIG.GEOSERVER_URL_RIVER);
+// connectToGeoServer(elevationLayer, DB_CONFIG.GEOSERVER_URL_ELEVATION);
+// connectToGeoServer(policeLayer, DB_CONFIG.GEOSERVER_URL_POLICE);
+// connectToGeoServer(fireLayer, DB_CONFIG.GEOSERVER_URL_FIRE);
+// connectToGeoServer(placeLayer, DB_CONFIG.GEOSERVER_URL_PLACE_NAMES);
+
+const map = new ol.Map({target:'map',layers:[baseLayer,
+  elevationLayer,
+  roadLayer,
+  floodLayer,
+  populationLayer,
+  riverLayer,
+  shelterLayer,
+  shelterQueryLayer,
+  hospitalLayer,
+  policeLayer,
+  fireLayer,
+  placeLayer],view:new ol.View({center:NORTH_SHORE_CENTER,zoom:13})});
+
+// =====================================================
+// Person A：图层开关 + Active Layers
+// =====================================================
+const layerMap={'chk-flood':floodLayer,'chk-population':populationLayer,'chk-shelter':shelterLayer,'chk-hospital':hospitalLayer,'chk-road':roadLayer,'chk-river':riverLayer,'chk-elevation':elevationLayer,'chk-police':policeLayer,'chk-fire':fireLayer,'chk-place':placeLayer};
+Object.entries(layerMap).forEach(([id,layer])=>{const chk=document.getElementById(id);if(!chk)return;chk.checked=layer.getVisible();chk.addEventListener('change',()=>{layer.setVisible(chk.checked);syncFacilityFiltersFromLayers();updateActiveLayerList();});});
+
+// Person C：设施多选筛选框，与 A 的图层开关同步
+const facilityFilterMap={'filter-shelter':['chk-shelter',shelterLayer],'filter-hospital':['chk-hospital',hospitalLayer],'filter-police':['chk-police',policeLayer],'filter-fire':['chk-fire',fireLayer]};
+function syncFacilityFiltersFromLayers(){Object.entries(facilityFilterMap).forEach(([fid,[cid,layer]])=>{const f=document.getElementById(fid);if(f)f.checked=layer.getVisible();});}
+Object.entries(facilityFilterMap).forEach(([fid,[cid,layer]])=>{const f=document.getElementById(fid);const c=document.getElementById(cid);if(!f)return;f.checked=layer.getVisible();f.addEventListener('change',()=>{layer.setVisible(f.checked);if(c)c.checked=f.checked;updateActiveLayerList();});});
+syncFacilityFiltersFromLayers();
+function updateActiveLayerList(){const container=document.getElementById('active-layer-list');if(!container)return;container.innerHTML='';Object.entries(layerMap).forEach(([id,layer])=>{if(!layer.getVisible())return;const row=document.createElement('div');row.className='info-row';row.innerHTML=`<span>${layer.get('name') || layer.get('title') || 'Layer'}</span><span style="color:#16a34a;font-size:12px;">● Active</span>`;container.appendChild(row);});if(!container.children.length)container.innerHTML='<div class="info-row"><span>No layers active</span><span>—</span></div>';}
+updateActiveLayerList();
+
+// =====================================================
+// Person B + C：右侧面板更新、弹窗、搜索
+// =====================================================
+const popupContainer=document.getElementById('popup');
+const popupOverlay=new ol.Overlay({element:popupContainer,autoPan:true});
+map.addOverlay(popupOverlay);
+
+function updateScoreVisual(score, customLabel){
+  const circle=document.getElementById('score-circle');
+  const scoreValue=document.getElementById('score-value');
+  const label=document.getElementById('score-label-badge');
+  if(score===undefined || score===null || score==='N/A'){
+    scoreValue.innerText='—';circle.style.background='conic-gradient(#e5e7eb 0deg 360deg)';label.innerText='Not scored';label.style.color='#6b7280';label.style.background='#f3f4f6';return;
+  }
+  const n=Number(score);const deg=Math.round(n*3.6);const color=scoreColor(n);
+  scoreValue.innerText=n;scoreValue.style.color=color;circle.style.background=`conic-gradient(${color} 0deg ${deg}deg,#e5e7eb ${deg}deg 360deg)`;
+  label.innerText=customLabel || scoreLabel(n);label.style.color=color;label.style.background=n>=70?'#ecfdf5':n>=40?'#fffbeb':'#fef2f2';
+  // Person C：点击或搜索后触发评分圆环动画
+  circle.classList.remove('score-animate');
+  void circle.offsetWidth;
+  circle.classList.add('score-animate');
+}
+function setFactorValue(id,value,status){
+  const el=document.getElementById(id);
+  if(!el) return;
+  el.innerText=value;
+  el.classList.remove('factor-good','factor-bad','factor-mid');
+  if(status==='good') el.classList.add('factor-good');
+  if(status==='bad') el.classList.add('factor-bad');
+  if(status==='mid') el.classList.add('factor-mid');
+}
+function updateScoreBreakdown(data){
+  const box=document.getElementById('score-breakdown');
+  if(!box) return;
+  if(data.featureType!=='shelter'){
+    box.innerHTML=`
+      <div class="info-row breakdown-row"><span>Outside flood zone</span><span>—</span></div>
+      <div class="info-row breakdown-row"><span>Good road access</span><span>—</span></div>
+      <div class="info-row breakdown-row"><span>Hospital proximity</span><span>—</span></div>
+      <div class="info-row breakdown-row"><span>Parking available</span><span>—</span></div>
+      <div class="info-row breakdown-row"><span>Accessible facilities</span><span>—</span></div>
+      <div class="info-row breakdown-row"><span>Capacity score</span><span>—</span></div>`;
+    return;
+  }
+  // 优先用数据库真实得分，不存在才本地推算
+  const floodPts = data.flood_score != null ? Number(data.flood_score) : (data.inFloodZone?0:30);
+  const roadPts  = data.road_score  != null ? Number(data.road_score)  : (data.roadAccess==='Good'?20:0);
+  const hospPts  = data.hospital_score != null ? Number(data.hospital_score) : (Number(data.hospitalDist)<=3?15:0);
+  const parkPts  = data.parking_score != null ? Number(data.parking_score) : (data.parking==='yes'?10:0);
+  const accPts   = data.accessibility_score != null ? Number(data.accessibility_score) : (data.accessibility==='yes'?10:0);
+  const capPts   = data.capacity_score != null ? Number(data.capacity_score) : (Number(data.capacity)>=100?10:0);
+  const rows=[
+    ['Outside flood zone', floodPts, 30],
+    ['Good road access',   roadPts,  20],
+    ['Hospital proximity', hospPts,  15],
+    ['Parking available',  parkPts,  10],
+    ['Accessible facilities', accPts, 10],
+    ['Capacity score',     capPts,   15]
+  ];
+  box.innerHTML=rows.map(([label,pts,max])=>{
+    const cls=pts>=max*0.7?'factor-good':pts>0?'factor-mid':'factor-bad';
+    return `<div class="info-row breakdown-row"><span>${label}</span><span class="${cls}">+${pts} <small style="color:#9ca3af">/ ${max}</small></span></div>`;
+  }).join('');
+}
+function updatePanel(data){
+  document.getElementById('selected-location-name').innerText=data.name||'Selected Location';
+  document.getElementById('selected-location-type').innerText=data.type||data.featureType||'Map object';
+  // 优先用数据库新字段
+  const floodText=data.flood_exposure||(data.inFloodZone?'High':'Low');
+  setFactorValue('risk-value',floodText,floodText==='Low'?'good':floodText==='High'?'bad':'mid');
+  const roadText=data.road_access||data.roadAccess||'—';
+  setFactorValue('road-value',roadText,roadText==='Good'?'good':roadText==='Limited'?'bad':'mid');
+  const popText=data.nearby_population||data.population||'—';
+  setFactorValue('population-value',popText,popText==='High'?'bad':popText==='Low'?'good':'mid');
+  const hospName=data.nearest_hospital||data.nearestHospital||data.hospital||'—';
+  const hospDist=data.hospital_distance||data.hospitalDist;
+  const hospText=hospDist&&hospDist!=='N/A'?`${hospName} (${hospDist} km)`:hospName;
+  setFactorValue('hospital-value',hospText,hospText==='—'?null:'good');
+  const capText=data.capacity??'—';
+  setFactorValue('capacity-value',capText?`${capText} people`:'—',Number(capText)>=100?'good':Number(capText)>0?'mid':null);
+  setFactorValue('elevation-value',data.elevation||'—',data.elevation?'good':null);
+  updateScoreVisual(data.score, data.score_label);
+  updateScoreBreakdown(data);
+  const rec=document.getElementById('recommendation-text');
+  const summary=document.getElementById('risk-summary-text');
+  if(data.featureType==='shelter'){
+    const label=data.score_label||scoreLabel(data.score);
+    const floodStatus=data.flood_exposure==='High'?'inside a high flood risk area':data.flood_exposure==='Medium'?'in a moderate flood risk area':'outside the main flood risk zone';
+    rec.innerText=`${label}: ${data.name} has a suitability score of ${data.score}/100. It is ${floodStatus}, with ${roadText} road access and capacity of ${capText} people.`;
+    summary.innerText=data.flood_exposure==='High'?'⚠️ Warning: This shelter has high flood exposure and should not be prioritised unless no safer alternative exists.':data.flood_exposure==='Medium'?'⚠️ Moderate flood exposure. Use with caution during major flood events.':'✅ This shelter is a strong candidate — it is outside the main flood zone and has good emergency access.';
+  }else if(data.featureType==='place'){
+    const placeScoreText = data.score != null ? ` Area suitability score: ${data.score}/100.` : '';
+    rec.innerText=(data.place_recommendation || `Search result: ${data.name}. Use this area to compare flood risk, population exposure and nearby evacuation centres.`) + placeScoreText;
+    summary.innerText=data.place_summary || 'This is a searched location. Open flood, population and shelter layers to support evacuation planning.';
+  }else{
+    rec.innerText=`Selected ${data.name||'map feature'}. Review the related flood, population and shelter layers for decision making.`;
+    summary.innerText='This object provides supporting information for emergency planning.';
+  }
+}
+function showPopup(coordinate,data){
+  document.getElementById('popup-name').innerText=data.name||'Selected Location';
+  document.getElementById('popup-type').innerText=data.type||data.featureType||'Map object';
+  const floodStatus=data.flood_exposure||(data.inFloodZone?'High':'Low');
+  document.getElementById('popup-extra').innerText=data.featureType==='shelter'
+    ?`Capacity: ${data.capacity} | Flood: ${floodStatus} | Road: ${data.road_access||data.roadAccess||'—'}`
+    :(data.nearby_population?`Flood: ${data.flood_exposure || '—'} | Road: ${data.road_access || '—'} | Population: ${data.nearby_population}`:(data.population?`Population: ${data.population}`:'Click result'));
+  document.getElementById('popup-score').innerText=data.score!=null
+    ?`Score: ${data.score}/100 — ${data.score_label||scoreLabel(data.score)}`:'';
+  popupContainer.style.display='block';popupOverlay.setPosition(coordinate);
+}
+
+map.on('singleclick',function(evt){
+
+  if (measureMode) return;
+
+  const shelterFeature = map.forEachFeatureAtPixel(
+    evt.pixel,
+    function(feature){
+      return feature;
+    },
+    {
+      layerFilter: function(layer){
+        return layer === shelterQueryLayer;
+      },
+      hitTolerance: 12
+    }
+  );
+
+  if(shelterFeature){
+
+    const props = shelterFeature.getProperties();
+    delete props.geometry;
+
+    // 调试：在控制台打印所有返回的属性，确认数据库字段是否正确返回
+    console.log('🏠 Shelter clicked, props from GeoServer:', JSON.stringify(props, null, 2));
+    console.log('📊 Key fields - flood_exposure:', props.flood_exposure, '| score:', props.score, '| score_label:', props.score_label);
+
+    const capacity =
+      Number(props.capacity) || 0;
+
+    let score = 50;
+
+    if(capacity >= 500){
+      score += 25;
+    }else if(capacity >= 100){
+      score += 15;
+    }
+
+    if(props.accessibility === 'yes'){
+      score += 15;
+    }
+
+    if(props.parking === 'yes'){
+      score += 10;
+    }
+
+    if(score > 100){
+      score = 100;
+    }
+
+    const data = {
+      name: props.name || 'Unnamed Shelter',
+      type: props.type || 'Evacuation Centre',
+      featureType: 'shelter',
+      capacity: capacity || 'Unknown',
+      accessibility: props.accessibility || 'Unknown',
+      parking: props.parking || 'Unknown',
+      suburb: props.suburb || '',
+      address: props.address || '',
+      // 优先用数据库字段
+      flood_exposure: props.flood_exposure || null,
+      road_access: props.road_access || null,
+      nearby_population: props.nearby_population || null,
+      nearest_hospital: props.nearest_hospital || null,
+      hospital_distance: props.hospital_distance || null,
+      score: props.score || score,
+      score_label: props.score_label || null,
+      flood_score: props.flood_score != null ? Number(props.flood_score) : null,
+      road_score: props.road_score != null ? Number(props.road_score) : null,
+      hospital_score: props.hospital_score != null ? Number(props.hospital_score) : null,
+      parking_score: props.parking_score != null ? Number(props.parking_score) : null,
+      accessibility_score: props.accessibility_score != null ? Number(props.accessibility_score) : null,
+      capacity_score: props.capacity_score != null ? Number(props.capacity_score) : null,
+      // 兼容旧字段
+      inFloodZone: props.flood_exposure === 'High',
+      roadAccess: props.road_access || 'Unknown',
+      nearestHospital: props.nearest_hospital || 'Not available',
+      hospitalDist: props.hospital_distance || 'N/A'
+    };
+
+    updatePanel(data);
+    showPopup(evt.coordinate,data);
+    return;
+  }
+
+  const feature = map.forEachFeatureAtPixel(evt.pixel,f=>f);
+
+  if(feature){
+    const data={...feature.getProperties()};
+    delete data.geometry;
+
+    if(data.type==='flood') data.featureType='flood';
+    if(data.type==='population') data.featureType='population';
+
+    updatePanel(data);
+    showPopup(evt.coordinate,data);
+
+  }else{
+
+    const data={
+      name:'Selected Map Location',
+      type:'Clicked coordinate',
+      featureType:'place',
+      risk:'Unknown',
+      road:'Unknown',
+      capacity:'N/A',
+      population:'Unknown',
+      score:null
+    };
+
+    updatePanel(data);
+    showPopup(evt.coordinate,data);
+  }
+
+});
+
+map.on('pointermove',function(evt){map.getTargetElement().style.cursor=map.hasFeatureAtPixel(evt.pixel)?'pointer':'';});
+
+// Person B：搜索功能，支持 suburb / shelter / facility 名称
+const searchInput=document.getElementById('search-input');
+function searchableRecords(){return [
+  ...PLACE_NAMES.map(p=>({...p,featureType:'place'})),
+  ...SHELTERS.map(s=>({...s,featureType:'shelter'})),
+  ...HOSPITALS.map(h=>({...h,featureType:'hospital'})),
+  ...POLICE.map(p=>({...p,featureType:'police'})),
+  ...FIRE.map(f=>({...f,featureType:'fire'}))
+];}
+function runSearch(){
+  const keyword=searchInput.value.trim().toLowerCase();
+  if(!keyword){alert('Please enter a suburb, place, or shelter name.');return;}
+  const result=searchableRecords().find(r=>(r.name||'').toLowerCase().includes(keyword)||(r.suburb||'').toLowerCase().includes(keyword));
+  if(!result){alert('Location not found. Try: Albany, Takapuna, Devonport, Glenfield, or a shelter name.');return;}
+  const coord=ol.proj.fromLonLat([result.lon,result.lat]);
+  map.getView().animate({center:coord,zoom:15,duration:800});
+  updatePanel(result);showPopup(coord,result);
+}
+searchInput.addEventListener('keydown',e=>{if(e.key==='Enter')runSearch();});
+document.getElementById('search-button').addEventListener('click',runSearch);
+
+// Person C：KPI 和工具按钮
+function updateKpis(){
+  if(!SHELTERS.length) return;
+  document.getElementById('kpi-risk').innerText=SHELTERS.filter(s=>s.score<40).length;
+  document.getElementById('kpi-safe').innerText=SHELTERS.filter(s=>s.score>=70).length;
+  document.getElementById('kpi-score').innerText=Math.max(...SHELTERS.map(s=>s.score));
+}
+// 页面启动时从 GeoServer 加载真实数据库数据
+loadSheltersFromWFS();
+document.getElementById('btn-reset').addEventListener('click',()=>{
+  map.getView().animate({
+    center:NORTH_SHORE_CENTER,
+    zoom:13,
+    duration:600
+  });
+
+  popupContainer.style.display='none';
+
+  measureMode = false;
+  measurePoints = [];
+  measureLayer.getSource().clear();
+});
+document.getElementById('btn-best').addEventListener('click',()=>{const best=SHELTERS.reduce((a,b)=>a.score>b.score?a:b);const coord=ol.proj.fromLonLat([best.lon,best.lat]);map.getView().animate({center:coord,zoom:16,duration:800});updatePanel({...best,featureType:'shelter'});showPopup(coord,{...best,featureType:'shelter'});});
+document.getElementById('btn-highrisk-shelters').addEventListener('click',()=>{shelterLayer.setVisible(true);document.getElementById('chk-shelter').checked=true;const bestShelter=SHELTERS.filter(s=>Number(s.score)>=70).sort((a,b)=>Number(b.score)-Number(a.score))[0];if(bestShelter){const coord=ol.proj.fromLonLat([bestShelter.lon,bestShelter.lat]);map.getView().animate({center:coord,zoom:15,duration:800});updatePanel({...bestShelter,featureType:'shelter'});showPopup(coord,{...bestShelter,featureType:'shelter'});}syncFacilityFiltersFromLayers();updateActiveLayerList();});
+// =====================================================
+// Person B：Measure Distance 测距工具
+// 功能：点击按钮后，在地图上选择两个点，计算直线距离
+// =====================================================
+
+let measureMode = false;
+let measurePoints = [];
+let measureLayer = new ol.layer.Vector({
+  source: new ol.source.Vector(),
+  zIndex: 50
+});
+
+map.addLayer(measureLayer);
+
+document.getElementById('btn-measure').addEventListener('click', () => {
+  measureMode = true;
+  measurePoints = [];
+  measureLayer.getSource().clear();
+
+  alert('Measure mode started. Click two points on the map to measure distance.');
+});
+
+map.on('click', function(evt) {
+  if (!measureMode) return;
+
+  measurePoints.push(evt.coordinate);
+
+  const pointFeature = new ol.Feature({
+    geometry: new ol.geom.Point(evt.coordinate)
+  });
+
+  pointFeature.setStyle(new ol.style.Style({
+    image: new ol.style.Circle({
+      radius: 6,
+      fill: new ol.style.Fill({ color: '#ef4444' }),
+      stroke: new ol.style.Stroke({ color: '#ffffff', width: 2 })
+    })
+  }));
+
+  measureLayer.getSource().addFeature(pointFeature);
+
+  if (measurePoints.length === 2) {
+    const lineFeature = new ol.Feature({
+      geometry: new ol.geom.LineString(measurePoints)
+    });
+
+    lineFeature.setStyle(new ol.style.Style({
+      stroke: new ol.style.Stroke({
+        color: '#ef4444',
+        width: 3,
+        lineDash: [8, 6]
+      })
+    }));
+
+    measureLayer.getSource().addFeature(lineFeature);
+
+    const distanceMeters =
+      ol.sphere.getDistance(
+        ol.proj.toLonLat(measurePoints[0]),
+        ol.proj.toLonLat(measurePoints[1])
+      );
+
+    const distanceKm =
+      (distanceMeters / 1000).toFixed(2);
+
+    alert('Distance: ' + distanceKm + ' km');
+
+    measureMode = false;
+  }
+});
+
+// =====================================================
+// Person B：Legend Toggle 图例显示/隐藏
+// =====================================================
+
+
+document.getElementById('btn-legend').addEventListener('click', () => {
+
+  const legendBox =
+    document.getElementById('legend-box');
+
+  const legendButton =
+    document.getElementById('btn-legend');
+
+  if (legendBox.style.display === 'none') {
+
+    legendBox.style.display = 'block';
+
+    legendButton.innerText =
+      'Hide Legend';
+
+  } else {
+
+    legendBox.style.display = 'none';
+
+    legendButton.innerText =
+      'Show Legend';
+
+  }
+
+});
+</script>
+</body>
+</html>
